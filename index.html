@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<meta name="theme-color" content="#171914"/>
+<title>PERSONAL AI ROYAL PALACE</title>
+<style>
+:root{--gold:#d7b56d;--ink:#171914;--glass:rgba(20,23,19,.72);--line:rgba(230,205,145,.35)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#171914;color:#f8f0dc;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+#scene{position:fixed;inset:0}canvas{display:block}
+#top{position:fixed;top:env(safe-area-inset-top,12px);left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.brand{pointer-events:auto;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:9px 13px;backdrop-filter:blur(12px);font-size:12px;letter-spacing:.13em;color:var(--gold)}
+#status{pointer-events:auto;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:9px 12px;font-size:12px}
+#actions{position:fixed;right:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:9px}
+.action{border:1px solid var(--line);background:var(--glass);color:#f8f0dc;border-radius:14px;padding:11px 13px;min-width:106px;text-align:center;font-size:12px;backdrop-filter:blur(12px)}
+.action:active{background:rgba(160,120,45,.65)}
+#hint{position:fixed;left:14px;top:70px;background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:8px 11px;font-size:11px;color:#e8dcc0;max-width:220px}
+#joystick{position:fixed;left:22px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:132px;height:132px;border-radius:50%;background:rgba(20,23,19,.36);border:1px solid rgba(230,205,145,.35);backdrop-filter:blur(5px);display:grid;place-items:center}
+#stick{width:54px;height:54px;border-radius:50%;background:rgba(215,181,109,.72);border:2px solid rgba(255,245,210,.8);box-shadow:0 4px 18px #0008}
+#interact{position:fixed;right:18px;bottom:calc(28px + env(safe-area-inset-bottom,0px));width:68px;height:68px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--gold);font-weight:700}
+#panel{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(440px,calc(100% - 170px));padding:13px 16px;border:1px solid var(--line);border-radius:16px;background:var(--glass);backdrop-filter:blur(14px);display:none;font-size:13px;line-height:1.45}
+#panel strong{color:var(--gold)}#close{float:right;border:0;background:transparent;color:#fff;font-size:18px}
+@media(min-width:850px){#joystick{opacity:.45}#hint{max-width:280px}}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="top"><div class="brand">✦ PERSONAL AI ROYAL PALACE</div><div id="status">NỮ HOÀNG PHOENIX · CHÍNH ĐIỆN</div></div>
+<div id="hint">Kéo cần điều khiển để di chuyển. Xoay góc nhìn bằng cách vuốt trên màn hình.</div>
+<div id="actions">
+<button class="action" data-go="throne">Chính Điện</button>
+<button class="action" data-go="garden">Ngự Hoa Viên</button>
+<button class="action" data-go="gate">Ngọ Môn</button>
+</div>
+<div id="joystick"><div id="stick"></div></div>
+<button id="interact">TƯƠNG<br/>TÁC</button>
+<div id="panel"><button id="close">×</button><strong id="panelTitle">Hoàng Cung</strong><div id="panelText">Chào mừng Nữ Hoàng trở lại.</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const mount=document.querySelector('#scene');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xb9cbbd); scene.fog=new THREE.Fog(0xb9cbbd,48,145);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,300);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.8)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe8f2e6,0x78634a,2.0));
+const sun=new THREE.DirectionalLight(0xffedc9,2.1); sun.position.set(-25,38,20); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;scene.add(sun);
+const mat=(color,rough=.85,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const grass=mat('#66865c'), stone=mat('#a99e83'), red=mat('#7e2523'), darkred=mat('#4a191a'), gold=mat('#c69a42',.42,.58), cream=mat('#e8d8b5'), water= new THREE.MeshStandardMaterial({color:'#5c9e9a',roughness:.18,metalness:.25,transparent:true,opacity:.86});
+function box(parent,x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function cylinder(parent,x,y,z,rt,rb,h,m,seg=12){let o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function roof(parent,x,y,z,w,d){let g=new THREE.Group();g.position.set(x,y,z);parent.add(g);
+ let base=new THREE.Mesh(new THREE.BoxGeometry(w,.32,d),red);base.position.y=0;g.add(base);
+ let r1=new THREE.Mesh(new THREE.ConeGeometry(w*.76,.9,4),darkred);r1.scale.z=d/w;r1.rotation.y=Math.PI/4;r1.position.y=.53;r1.castShadow=true;g.add(r1);
+ let ridge=box(g,0,1.05,0,w*.8,.12,.16,gold);ridge.rotation.z=0;
+ for(let sx of [-1,1])for(let sz of [-1,1]){let e=cylinder(g,sx*w*.42,.72,sz*d*.42,.08,.08,.5,gold,8);e.rotation.z=sx*.6;e.rotation.x=sz*.6}
+ return g}
+function pavilion(x,z,w=12,d=9,scale=1){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ box(g,0,.25,0,w,.5,d,stone);
+ box(g,0,.52,0,w*.92,.12,d*.92,cream);
+ for(let ix of [-1,1])for(let iz of [-1,1])cylinder(g,ix*w*.39,2,iz*d*.39,.22,.28,3,red,12);
+ box(g,0,1.65,-d*.38,w*.78,2.2,.25,darkred);
+ roof(g,0,3.3,0,w*1.08,d*1.12);
+ for(let i=-2;i<=2;i++){cylinder(g,i*w*.14,1.95,d*.38,.09,.12,2.8,red,10)}
+ return g;
+}
+function tree(x,z,s=1){const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);cylinder(g,0,1.3,0,.22*s,.32*s,2.6*s,mat('#62462d'),10);
+ for(let i=0;i<4;i++){let c=new THREE.Mesh(new THREE.IcosahedronGeometry((1.3-i*.12)*s,1),mat(['#426c45','#527e4b','#6e9256'][i%3]));c.position.set((Math.random()-.5)*.45*s,(2.4+i*.48)*s,(Math.random()-.5)*.45*s);c.scale.y=.8;c.castShadow=true;g.add(c)}
+}
+function lamp(x,z){cylinder(scene,x,1,z,.08,.1,2,gold,8);let l=new THREE.PointLight(0xffc96b,.45,8);l.position.set(x,2.2,z);scene.add(l);box(scene,x,2.1,z,.5,.55,.5,mat('#e7a94d',.35))}
+function path(x,z,sx,sz){box(scene,x,.035,z,sx,.07,sz,stone)}
+// terrain and landscaped grounds
+box(scene,0,-.45,0,180,.8,180,grass);
+path(0,0,7,112);path(0,-28,68,5);path(0,28,68,5);
+for(let i=-5;i<=5;i++){tree(i*10,-48-(Math.abs(i)%2)*4,.9+Math.random()*.35);tree(i*10,48+(Math.abs(i)%2)*3,.9+Math.random()*.4)}
+for(let side of [-1,1])for(let i=0;i<7;i++){tree(side*(17+Math.random()*8),-35+i*11,.8+Math.random()*.55)}
+// palace gate, throne hall, side compounds
+pavilion(0,-48,17,8);pavilion(0,0,25,17,1.2);pavilion(-27,-4,12,10);pavilion(27,-4,12,10);pavilion(-27,23,13,11);pavilion(27,23,13,11);pavilion(0,37,10,9);
+box(scene,0,.2,-59,30,.4,2,stone);
+for(let x of [-7,7]){cylinder(scene,x,2,-48,.32,.4,4,red,12);roof(scene,x,4.3,-48,2,2)}
+// throne marker
+const throne=box(scene,0,1.2,5,2.5,2.4,1.4,gold);box(scene,0,2.6,5,2.1,.25,.25,red);
+// pond and stepping stones in garden
+let pond=new THREE.Mesh(new THREE.CylinderGeometry(9,9,.22,48),water);pond.position.set(0,-.05,65);pond.receiveShadow=true;scene.add(pond);
+for(let i=0;i<12;i++){let a=i*Math.PI*2/12;let x=Math.cos(a)*9,z=65+Math.sin(a)*9;cylinder(scene,x,.08,z,.25,.25,.16,stone,8)}
+// bridge
+for(let i=0;i<9;i++){let x=-5+i*1.25;box(scene,x,.38,65,1.1,.22,2.3,cream)}
+pavilion(-18,66,8,7,.8);pavilion(18,66,8,7,.8);
+for(let i=0;i<20;i++){let x=(Math.random()-.5)*62,z=48+Math.random()*32;tree(x,z,.45+Math.random()*.4)}
+for(let x of [-12,12])for(let z of [-43,-24,20,42,58])lamp(x,z);
+// simple stylized phoenix empress avatar
+const avatar=new THREE.Group();scene.add(avatar);avatar.position.set(0,0,15);
+const body= new THREE.Group();avatar.add(body);
+cylinder(body,0,1.15,0,.34,.42,1.25,red,12);
+let skirt=new THREE.Mesh(new THREE.ConeGeometry(.85,1.2,12),mat('#9e2527'));skirt.position.y=.65;skirt.castShadow=true;body.add(skirt);
+cylinder(body,0,2.05,0,.24,.25,.25,cream,12);
+let head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,12),mat('#e6bd9d'));head.position.y=2.48;head.castShadow=true;body.add(head);
+let hair=new THREE.Mesh(new THREE.SphereGeometry(.35,16,12),mat('#241b18'));hair.position.set(0,2.62,-.06);hair.scale.set(1,1,.9);body.add(hair);
+for(let i=-2;i<=2;i++){let f=box(body,i*.13,2.95,-.03,.07,.55,.08,gold);f.rotation.z=i*.17}
+let crown=new THREE.Mesh(new THREE.TorusGeometry(.38,.07,8,20),gold);crown.position.y=2.82;crown.rotation.x=Math.PI/2;body.add(crown);
+for(let s of [-1,1]){let sleeve=new THREE.Mesh(new THREE.ConeGeometry(.22,.9,10),mat('#b3332e'));sleeve.position.set(s*.48,1.65,0);sleeve.rotation.z=s*.75;body.add(sleeve)}
+// avatar shadow
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(.65,24),new THREE.MeshBasicMaterial({color:'#263025',transparent:true,opacity:.28}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;avatar.add(shadow);
+// collisions approximated against buildings and pond
+const obstacles=[{x:0,z:0,w:25,d:17},{x:0,z:-48,w:17,d:8},{x:-27,z:-4,w:12,d:10},{x:27,z:-4,w:12,d:10},{x:-27,z:23,w:13,d:11},{x:27,z:23,w:13,d:11},{x:0,z:37,w:10,d:9},{x:0,z:65,w:18,d:18}];
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let joy={x:0,y:0,active:false};const joyEl=document.querySelector('#joystick'),stick=document.querySelector('#stick');
+function setJoy(e){let r=joyEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=43;if(len>max){dx=dx/len*max;dy=dy/len*max}joy.x=dx/max;joy.y=dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`}
+joyEl.addEventListener('pointerdown',e=>{joy.active=true;joyEl.setPointerCapture(e.pointerId);setJoy(e)});
+joyEl.addEventListener('pointermove',e=>{if(joy.active)setJoy(e)});
+function resetJoy(){joy.active=false;joy.x=joy.y=0;stick.style.transform='translate(0,0)'}
+joyEl.addEventListener('pointerup',resetJoy);joyEl.addEventListener('pointercancel',resetJoy);
+let yaw=0,drag=null;
+renderer.domElement.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY}});
+renderer.domElement.addEventListener('pointermove',e=>{if(drag){yaw-=(e.clientX-drag.x)*.006;drag.x=e.clientX;drag.y=e.clientY}});
+renderer.domElement.addEventListener('pointerup',()=>drag=null);renderer.domElement.addEventListener('pointercancel',()=>drag=null);
+function blocked(x,z){return obstacles.some(o=>Math.abs(x-o.x)<o.w/2+0.8&&Math.abs(z-o.z)<o.d/2+0.8)}
+const panel=document.querySelector('#panel'),panelTitle=document.querySelector('#panelTitle'),panelText=document.querySelector('#panelText');
+function showPanel(t,txt){panelTitle.textContent=t;panelText.textContent=txt;panel.style.display='block'}
+document.querySelector('#close').onclick=()=>panel.style.display='none';
+document.querySelector('#interact').onclick=()=>{let d=avatar.position.distanceTo(new THREE.Vector3(0,0,0));if(d<18)showPanel('Chính Điện Nữ Hoàng','Trung tâm điều hành hoàng cung. Bảng tấu chương, phê duyệt và báo cáo sẽ được tích hợp ở giai đoạn tiếp theo.');else if(avatar.position.z>43)showPanel('Ngự Hoa Viên','Khu vườn riêng với hồ sen, cầu đá, cây xanh và đình nghỉ.');else showPanel('PERSONAL AI ROYAL PALACE','Bản dựng kỹ thuật giai đoạn 1. Nhân vật và nghiệp vụ AI sẽ được kết nối sau.')}
+function goTo(name){let p={throne:[0,15],garden:[0,53],gate:[0,-39]}[name];avatar.position.set(p[0],0,p[1]);}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>goTo(b.dataset.go));
+document.querySelector('#status').textContent='NỮ HOÀNG PHOENIX · ĐANG Ở CHÍNH ĐIỆN';
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+ let forward=(joy.active?-joy.y:0)+(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+ let side=(joy.active?joy.x:0)+(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+ let moving=Math.abs(forward)+Math.abs(side)>.08;
+ if(moving){let dir=new THREE.Vector3(side,0,forward);dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);dir.normalize();let nx=avatar.position.x+dir.x*dt*8,nz=avatar.position.z+dir.z*dt*8;if(!blocked(nx,avatar.position.z))avatar.position.x=nx;if(!blocked(avatar.position.x,nz))avatar.position.z=nz;avatar.rotation.y=Math.atan2(dir.x,dir.z);body.position.y=Math.abs(Math.sin(performance.now()*.012))*.06;}
+ let target=new THREE.Vector3(avatar.position.x,1.8,avatar.position.z);
+ let offset=new THREE.Vector3(Math.sin(yaw)*7,5.0,Math.cos(yaw)*7);
+ let desired=target.clone().add(offset);camera.position.lerp(desired,1-Math.pow(.001,dt));camera.lookAt(target);
+ renderer.render(scene,camera);
+}
+camera.position.set(0,6,24);animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
